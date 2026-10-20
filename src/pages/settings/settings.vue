@@ -1,61 +1,53 @@
 <!--
  +----------------------------------------------------------------------
  | @project   BenXinAdmin
- | @mission   设置 — 演示占位页（开关不做假持久化，诚实标注，守 §1/诚信底线）
+ | @mission   设置 — 本机隐私显示与偏好重置
  | @author    仗键天涯(daxing)
  | @email     3442535897@qq.com
  | @date      2026-06-16
  +----------------------------------------------------------------------
 -->
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { getPrivacyMode, resetPreferences, setPrivacyMode } from '@/utils/preferences'
 
-// 仅本地 UI 态（演示占位）：刻意不写 storage、不调接口——开关刷新即复位，不假装已保存。
-const notify = ref(true)
-const privacy = ref(false)
+const privacy = ref(getPrivacyMode())
+watch(privacy, (enabled) => setPrivacyMode(enabled), { flush: 'sync' })
 
 function toast(msg: string) {
   uni.showToast({ title: msg, icon: 'none' })
 }
 
-/** 清除缓存：演示占位，不造功能。 */
-function onClearCache() {
-  toast('清除缓存为演示占位')
+/** 仅重置本机偏好，不清除登录令牌。 */
+function onReset() {
+  privacy.value = false
+  resetPreferences()
+  toast('本机设置已重置')
 }
 </script>
 
 <template>
   <view class="page">
-    <!-- 诚实横幅 -->
     <view class="banner">
-      <text class="banner-text">以下为演示占位，开关与操作不会持久化保存</text>
+      <text class="banner-text">设置保存在本机，隐私模式会隐藏「我的」页面个人资料</text>
     </view>
 
     <view class="card">
       <view class="row">
         <view class="row-left">
-          <text class="row-text">消息通知</text>
-          <text class="demo-tag">演示</text>
-        </view>
-        <wd-switch v-model="notify" />
-      </view>
-      <view class="row">
-        <view class="row-left">
           <text class="row-text">隐私模式</text>
-          <text class="demo-tag">演示</text>
         </view>
         <wd-switch v-model="privacy" />
       </view>
-      <view class="row" @click="onClearCache">
+      <view class="row" @click="onReset">
         <view class="row-left">
-          <text class="row-text">清除缓存</text>
-          <text class="demo-tag">演示</text>
+          <text class="row-text">重置本机设置</text>
         </view>
         <text class="row-arrow">›</text>
       </view>
     </view>
 
-    <text class="foot">演示占位项仅展示界面，正式功能由上层业务按需扩展。</text>
+    <text class="foot">隐私模式只影响本机显示，不会修改服务器上的资料。</text>
   </view>
 </template>
 
@@ -100,15 +92,6 @@ function onClearCache() {
 .row-text {
   font-size: 28rpx;
   color: $bx-text;
-}
-.demo-tag {
-  padding: 2rpx 14rpx;
-  font-size: 20rpx;
-  line-height: 1.7;
-  color: $bx-text-weak;
-  background: $bx-bg;
-  border: 1rpx solid $bx-border;
-  border-radius: $bx-radius-pill;
 }
 .row-arrow {
   font-size: 36rpx;

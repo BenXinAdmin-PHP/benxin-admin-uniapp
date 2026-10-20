@@ -9,16 +9,18 @@
  +----------------------------------------------------------------------
 -->
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { useUserStore } from '@/stores/user'
 import { ensureLogin } from '@/utils/login'
 import { maskMobile } from '@/utils/format'
 import { APP_META } from '@/config/demo'
+import { getPrivacyMode } from '@/utils/preferences'
 
 const store = useUserStore()
 const isLogin = computed(() => store.isLogin)
 const user = computed(() => store.userInfo)
+const privacy = ref(getPrivacyMode())
 
 const genderText = computed(() => {
   const g = user.value?.gender ?? 0
@@ -75,17 +77,26 @@ function openDocs() {
   // #endif
 }
 
-/** 设置：进设置页（演示占位项，不做假持久化）。 */
+/** 设置：本机偏好。 */
 function goSettings() {
   uni.navigateTo({ url: '/pages/settings/settings' })
 }
 
-/** 意见反馈：演示占位，不造功能。 */
+/** 意见反馈：打开邮件客户端；小程序复制联系邮箱。 */
 function onFeedback() {
-  toast('意见反馈为演示占位')
+  // #ifdef H5
+  window.location.href = `mailto:${APP_META.feedbackEmail}?subject=${encodeURIComponent('BenXinAdmin 意见反馈')}`
+  // #endif
+  // #ifndef H5
+  uni.setClipboardData({
+    data: APP_META.feedbackEmail,
+    success: () => toast('反馈邮箱已复制，请通过邮件发送'),
+  })
+  // #endif
 }
 
 onShow(() => {
+  privacy.value = getPrivacyMode()
   // 登录态进入「我的」时刷新一次用户信息（懒登录：游客态不请求）
   if (store.isLogin && !store.userInfo) store.fetchProfile()
 })
@@ -98,7 +109,7 @@ onShow(() => {
       <view v-if="isLogin" class="user">
         <view class="avatar-wrap">
           <image
-            v-if="user?.avatar"
+            v-if="user?.avatar && !privacy"
             class="avatar"
             :src="user.avatar"
             mode="aspectFill"
@@ -108,8 +119,8 @@ onShow(() => {
           </view>
         </view>
         <view class="info">
-          <text class="nickname">{{ user?.nickname || '微信用户' }}</text>
-          <text class="sub">{{ maskMobile(user?.mobile || '') }} · {{ genderText }}</text>
+          <text class="nickname">{{ privacy ? '已隐藏个人资料' : (user?.nickname || '微信用户') }}</text>
+          <text v-if="!privacy" class="sub">{{ maskMobile(user?.mobile || '') }} · {{ genderText }}</text>
         </view>
       </view>
 
@@ -156,7 +167,6 @@ onShow(() => {
       <view class="menu-item" @click="onFeedback">
         <text class="menu-text">意见反馈</text>
         <view class="menu-right">
-          <text class="demo-tag">演示</text>
           <text class="menu-arrow">›</text>
         </view>
       </view>
@@ -283,15 +293,6 @@ onShow(() => {
   display: flex;
   align-items: center;
   gap: 12rpx;
-}
-.demo-tag {
-  padding: 2rpx 14rpx;
-  font-size: 20rpx;
-  line-height: 1.7;
-  color: $bx-text-weak;
-  background: $bx-bg;
-  border: 1rpx solid $bx-border;
-  border-radius: $bx-radius-pill;
 }
 .menu-arrow {
   font-size: 36rpx;

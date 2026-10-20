@@ -38,10 +38,12 @@ export interface RequestOptions {
 /** 业务/网络错误统一异常体（code 为业务码或 HTTP 状态） */
 export class RequestError extends Error {
   code: number
-  constructor(message: string, code: number) {
+  data?: unknown
+  constructor(message: string, code: number, data?: unknown) {
     super(message)
     this.name = 'RequestError'
     this.code = code
+    this.data = data
   }
 }
 
@@ -173,7 +175,7 @@ export async function request<T = unknown>(options: RequestOptions): Promise<T> 
   }
 
   // 其它业务错误
-  const err = new RequestError(body.msg || '请求失败', code)
+  const err = new RequestError(body.msg || '请求失败', code, body.data)
   if (!options.hideErrorToast) toastError(err.message)
   throw err
 }

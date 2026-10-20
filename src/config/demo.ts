@@ -37,13 +37,13 @@ export const ABOUT = {
 }
 
 /**
- * 演示视频：默认占位（空 src）。daxing 填自有录屏 / CC0 短视频 URL 后可播。
+ * 演示视频：通过构建环境变量注入自有录屏 URL；未配置时仍显示海报。
  * H5 直接 inline 播；小程序需在「小程序后台 → 开发管理 → 业务域名」加该 URL 域名。
  * 海报随 uniapp 仓打包（/static/demo/*.jpg），即便 src 为空也始终渲染，保证默认态门面完整。
  */
 export const DEMO_VIDEOS: { title: string; poster: string; src: string }[] = [
-  { title: '功能速览', poster: '/static/demo/video-overview.png', src: '' },
-  { title: '代码生成器演示', poster: '/static/demo/video-codegen-demo.png', src: '' },
+  { title: '功能速览', poster: '/static/demo/video-overview.png', src: import.meta.env.VITE_DEMO_VIDEO_OVERVIEW_URL || '' },
+  { title: '代码生成器演示', poster: '/static/demo/video-codegen-demo.png', src: import.meta.env.VITE_DEMO_VIDEO_CODEGEN_URL || '' },
 ]
 
 /**
@@ -55,4 +55,5 @@ export const APP_META = {
   version: 'v0.2.1',
   license: 'Apache-2.0',
   repo: 'https://gitee.com/binxin-admin/binxin-admin-server',
+  feedbackEmail: '3442535897@qq.com',
 }

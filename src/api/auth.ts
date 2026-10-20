@@ -39,15 +39,29 @@ export function loginMini(payload: {
 
 /**
  * H5 公众号登录。POST /api/v1/login/h5
- * 老用户仅传 code 静默登录；新用户带 mobile + sms_code 注册。
+ * 一次性 code + state 换身份；新用户收到短期 challenge 后调用 completeH5。
  */
 export function loginH5(payload: {
   code: string
-  mobile?: string
-  sms_code?: string
+  state: string
 }): Promise<TokenBundle> {
   return request<TokenBundle>({
     url: '/v1/login/h5',
+    method: 'POST',
+    data: payload,
+    noAuth: true,
+    hideErrorToast: true,
+  })
+}
+
+/** H5 首次注册：OAuth code 已消费，用短期 challenge + 短信码完成绑定。 */
+export function completeH5(payload: {
+  challenge_token: string
+  mobile: string
+  sms_code: string
+}): Promise<TokenBundle> {
+  return request<TokenBundle>({
+    url: '/v1/login/h5/complete',
     method: 'POST',
     data: payload,
     noAuth: true,
@@ -62,12 +76,11 @@ export function loginH5(payload: {
 export function getOauthUrl(
   redirectUri: string,
   scope = 'snsapi_base',
-  state = '',
 ): Promise<{ url: string; state: string }> {
   return request({
     url: '/v1/login/wechat/oauth-url',
     method: 'GET',
-    data: { redirect_uri: redirectUri, scope, state },
+    data: { redirect_uri: redirectUri, scope },
     noAuth: true,
   })
 }
