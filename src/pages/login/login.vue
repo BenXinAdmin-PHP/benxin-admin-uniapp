@@ -17,6 +17,7 @@ import {
   startH5OAuth,
   loginH5WithCode,
   loginH5WithMobile,
+  hasPendingH5Challenge,
 } from '@/utils/login'
 import { sendSmsCode } from '@/api/auth'
 import { RequestError } from '@/utils/request'
@@ -95,6 +96,7 @@ function readOAuthCallback(): { code: string; state: string } | null {
   // 清理 URL 上的 code/state（保留其余 query 与 hash）
   sp.delete('code')
   sp.delete('state')
+  sp.delete('bx_oauth_callback')
   const rest = sp.toString()
   const cleaned =
     window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash
@@ -105,8 +107,9 @@ function readOAuthCallback(): { code: string; state: string } | null {
 async function startOAuth() {
   loading.value = true
   try {
-    // 回调地址 = 当前登录页完整 URL（hash 模式下微信可能丢弃 # 片段，详见完成报告已知项）
-    await startH5OAuth(window.location.href)
+    // 微信回调只使用无 hash 的应用入口；main.ts 会把带 code 的回调导航到登录页。
+    const callback = `${window.location.origin}${window.location.pathname}?bx_oauth_callback=1`
+    await startH5OAuth(callback)
   } catch (e) {
     toast((e as Error).message || '发起微信授权失败')
     loading.value = false
@@ -166,6 +169,9 @@ async function onSubmitMobile() {
     goAfterLogin()
     // #endif
   } catch (e) {
+    // #ifdef H5
+    if (!hasPendingH5Challenge()) mode.value = 'idle'
+    // #endif
     toast((e as Error).message || '登录失败')
   } finally {
     loading.value = false
@@ -180,6 +186,7 @@ onMounted(() => {
   }
   const cb = readOAuthCallback()
   if (cb) handleCallback(cb.code, cb.state)
+  else if (hasPendingH5Challenge()) mode.value = 'h5-need-mobile'
   // #endif
 })
 </script>

@@ -9,13 +9,30 @@
  */
 
 import { useUserStore } from '@/stores/user'
-import { loginMini, loginH5, getOauthUrl, type TokenBundle } from '@/api/auth'
+import { loginMini, loginH5, completeH5, getOauthUrl, type TokenBundle } from '@/api/auth'
 import { BIZ, RequestError } from '@/utils/request'
 
 /** H5 oauth state 暂存键（回调比对，防 CSRF） */
 const H5_STATE_KEY = 'bx_oauth_state'
-/** H5 150001 时暂存同轮 oauth code，供补手机号复用 */
-const H5_OAUTH_CODE_KEY = 'bx_h5_oauth_code'
+/** H5 150001 时暂存后端签发的短期绑定凭据。 */
+const H5_CHALLENGE_KEY = 'bx_h5_challenge_token'
+const H5_CHALLENGE_TTL_MS = 5 * 60 * 1000
+
+/** 只恢复有效期内的 H5 绑定流程。 */
+export function hasPendingH5Challenge(): boolean {
+  const value = uni.getStorageSync(H5_CHALLENGE_KEY) as unknown
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'token' in value &&
+    'expiresAt' in value &&
+    typeof value.token === 'string' &&
+    typeof value.expiresAt === 'number' &&
+    value.expiresAt > Date.now()
+  ) return true
+  uni.removeStorageSync(H5_CHALLENGE_KEY)
+  return false
+}
 
 /**
  * 懒登录守卫（ADR-3）：已登录放行；未登录跳登录页并返回 false，调用方据此中止本次核心操作。
@@ -95,6 +112,7 @@ export function isWechatEnv(): boolean {
  * @param redirectUri 回调地址（当前登录页完整 URL，后端负责 urlencode）
  */
 export async function startH5OAuth(redirectUri: string): Promise<void> {
+  uni.removeStorageSync(H5_CHALLENGE_KEY)
   const { url, state } = await getOauthUrl(redirectUri)
   uni.setStorageSync(H5_STATE_KEY, state)
   // #ifdef H5
@@ -103,7 +121,7 @@ export async function startH5OAuth(redirectUri: string): Promise<void> {
 }
 
 /**
- * H5 回调：校验 state → /login/h5 { code }。
+ * H5 回调：校验 state → /login/h5 { code, state }。
  * 返回 'ok'（老用户）| 'need-mobile'（150001，需手机号 + 短信验证码）。
  */
 export async function loginH5WithCode(
@@ -116,12 +134,17 @@ export async function loginH5WithCode(
   }
   uni.removeStorageSync(H5_STATE_KEY)
   try {
-    const tokens = await loginH5({ code })
+    const tokens = await loginH5({ code, state })
     await onLoginSuccess(tokens)
     return 'ok'
   } catch (e) {
     if (e instanceof RequestError && e.code === BIZ.LOGIN_NEED_MOBILE) {
-      uni.setStorageSync(H5_OAUTH_CODE_KEY, code) // 暂存同轮 code 供补手机号
+      const ticket = (e.data as { challenge_token?: string } | null)?.challenge_token
+      if (!ticket) throw new Error('登录凭据缺失，请重新授权')
+      uni.setStorageSync(H5_CHALLENGE_KEY, {
+        token: ticket,
+        expiresAt: Date.now() + H5_CHALLENGE_TTL_MS,
+      })
       return 'need-mobile'
     }
     throw e
@@ -129,12 +152,18 @@ export async function loginH5WithCode(
 }
 
 /**
- * H5 新用户补手机号：用同轮 oauth code + mobile + sms_code → /login/h5 注册并登录。
+ * H5 新用户补手机号：用短期 challenge + mobile + sms_code 完成注册。
  */
 export async function loginH5WithMobile(mobile: string, smsCode: string): Promise<void> {
-  const code = uni.getStorageSync(H5_OAUTH_CODE_KEY)
-  if (!code) throw new Error('授权已过期，请重新进入页面')
-  const tokens = await loginH5({ code, mobile, sms_code: smsCode })
-  uni.removeStorageSync(H5_OAUTH_CODE_KEY)
+  if (!hasPendingH5Challenge()) throw new Error('授权已过期，请重新授权')
+  const ticket = uni.getStorageSync(H5_CHALLENGE_KEY) as { token: string; expiresAt: number }
+  let tokens: TokenBundle
+  try {
+    tokens = await completeH5({ challenge_token: ticket.token, mobile, sms_code: smsCode })
+  } catch (e) {
+    if (e instanceof RequestError && e.code === 140006) uni.removeStorageSync(H5_CHALLENGE_KEY)
+    throw e
+  }
+  uni.removeStorageSync(H5_CHALLENGE_KEY)
   await onLoginSuccess(tokens)
 }
